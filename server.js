@@ -5,9 +5,23 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// CORS - support multiple origins for dev + production
+const allowedOrigins = [
+    'http://localhost:5173',
+    'http://localhost:8080',
+    process.env.CLIENT_URL
+].filter(Boolean);
+
 // Middleware
 app.use(cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: function (origin, callback) {
+        // Allow requests with no origin (mobile apps, curl, etc.)
+        if (!origin) return callback(null, true);
+        if (allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+        return callback(new Error('Not allowed by CORS'));
+    },
     credentials: true
 }));
 app.use(express.json());
@@ -60,14 +74,14 @@ app.use((err, req, res, next) => {
     });
 });
 
-// Start server
-const server = app.listen(PORT, () => {
+// Start server - bind to 0.0.0.0 for Railway/production
+const server = app.listen(PORT, '0.0.0.0', () => {
     console.log('\n' + '='.repeat(50));
     console.log('🚀 Noorish Backend is running!');
     console.log('='.repeat(50));
     console.log(`📡 Port: ${PORT}`);
-    console.log(`🔗 URL: http://localhost:${PORT}`);
-    console.log(`💚 Health: http://localhost:${PORT}/health`);
+    console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`💚 Health: /health`);
     console.log('='.repeat(50) + '\n');
 });
 
@@ -76,11 +90,14 @@ server.on('error', (error) => {
     console.error('❌ Server error:', error);
 });
 
-// Graceful shutdown
-process.on('SIGINT', () => {
-    console.log('\n👋 Shutting down server...');
+// Graceful shutdown (Railway sends SIGTERM)
+const gracefulShutdown = (signal) => {
+    console.log(`\n👋 Received ${signal}. Shutting down server...`);
     server.close(() => {
         console.log('💤 Server stopped');
         process.exit(0);
     });
-});
+};
+
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
